@@ -81,7 +81,8 @@ export async function fetchAdminCustomers(): Promise<CustomerRecord[]> {
       profiles.forEach((p) => {
         if (panelAccounts.has(String(p.id))) return;
         const cleanMobile = String(p.mobile || '').replace(/\D/g, '').slice(-10);
-        const stats = bookingStatsByPhone.get(cleanMobile);
+        const mapKey = cleanMobile || String(p.id);
+        const stats = cleanMobile ? bookingStatsByPhone.get(cleanMobile) : undefined;
 
         // Resolve real latest visit / login timestamp from Supabase
         const candidates = [
@@ -96,7 +97,7 @@ export async function fetchAdminCustomers(): Promise<CustomerRecord[]> {
           realLastVisit = candidates.sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
         }
 
-        customerMap.set(cleanMobile, {
+        customerMap.set(mapKey, {
           id: p.id,
           mobile: cleanMobile,
           full_name: p.full_name || stats?.name || 'Verified Customer',

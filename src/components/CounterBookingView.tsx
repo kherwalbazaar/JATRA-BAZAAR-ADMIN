@@ -48,7 +48,7 @@ export default function CounterBookingView({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [view, setView] = useState<'seats' | 'history'>('seats');
   const [showStage, setShowStage] = useState(true);
-  const { blocks: blockCategories, labels: blockLabels, channelLabels, disabledBlocks } = useBlockCategories();
+  const { blocks: blockCategories, labels: blockLabels, channelLabels, disabledBlocks } = useBlockCategories(currentEvent?.id);
   const seatStats = useMemo(() => buildSeatStats(seats), [seats]);
 
   // Filter bookings for counter sales

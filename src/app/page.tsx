@@ -649,7 +649,14 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
             />
           )}
 
-          {currentTab === 'diagram' && <DiagramSettingsView seats={seats} />}
+          {currentTab === 'diagram' && (
+            <DiagramSettingsView
+              seats={seats}
+              eventId={currentEvent?.id}
+              eventTitle={currentEvent?.title}
+              partyName={currentEvent?.partyName}
+            />
+          )}
 
           {currentTab === 'bookings' && (
             <AdminBookings

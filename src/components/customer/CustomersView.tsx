@@ -26,6 +26,44 @@ import {
   updateCustomerAccountStatus,
 } from '@/lib/customer-admin';
 
+function CustomerAvatar({
+  src,
+  name,
+  className = 'w-8 h-8 rounded-full text-xs',
+}: {
+  src?: string | null;
+  name?: string | null;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const initial = name?.trim()?.charAt(0)?.toUpperCase() || 'C';
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (src && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={name || 'Customer'}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`${className} object-cover flex-shrink-0 border border-slate-200 bg-slate-100 shadow-xs`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${className} bg-gradient-to-tr from-indigo-600 to-purple-500 text-white font-black flex items-center justify-center flex-shrink-0 shadow-xs`}
+    >
+      {initial}
+    </div>
+  );
+}
+
 export default function CustomersView() {
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -378,9 +416,11 @@ export default function CustomersView() {
                       {/* Customer Name */}
                       <td className="py-3.5 px-4 sm:px-6">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-500 text-white font-black text-xs flex items-center justify-center flex-shrink-0 shadow-xs">
-                            {c.full_name?.charAt(0)?.toUpperCase() || 'C'}
-                          </div>
+                          <CustomerAvatar
+                            src={c.profile_photo}
+                            name={c.full_name}
+                            className="w-8 h-8 rounded-full text-xs"
+                          />
                           <div>
                             <div className="font-bold text-slate-900 leading-snug">
                               {c.full_name}
@@ -556,9 +596,11 @@ export default function CustomersView() {
             {/* Modal Header */}
             <div className="p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 text-white font-black text-lg flex items-center justify-center">
-                  {selectedCustomer.full_name?.charAt(0)?.toUpperCase() || 'C'}
-                </div>
+                <CustomerAvatar
+                  src={selectedCustomer.profile_photo}
+                  name={selectedCustomer.full_name}
+                  className="w-12 h-12 rounded-2xl text-lg border-indigo-400/30"
+                />
                 <div>
                   <h3 className="text-lg font-black leading-tight flex items-center gap-2">
                     {selectedCustomer.full_name}

@@ -54,10 +54,11 @@ export function normalizeBlockCategory(b: Partial<BlockCategory> & { id: string;
   };
 }
 
-export function loadBlockCategories(): BlockCategory[] {
+export function loadBlockCategories(eventId?: string | null): BlockCategory[] {
   if (typeof window === 'undefined') return defaultBlockCategories();
+  const key = eventId ? `${STORAGE_KEY}__${eventId}` : STORAGE_KEY;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key) || (eventId ? window.localStorage.getItem(STORAGE_KEY) : null);
     if (!raw) return defaultBlockCategories();
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return defaultBlockCategories();
@@ -73,9 +74,10 @@ export function loadBlockCategories(): BlockCategory[] {
   }
 }
 
-export function saveBlockCategories(list: BlockCategory[]): void {
+export function saveBlockCategories(list: BlockCategory[], eventId?: string | null): void {
+  const key = eventId ? `${STORAGE_KEY}__${eventId}` : STORAGE_KEY;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    window.localStorage.setItem(key, JSON.stringify(list));
   } catch {
     /* ignore quota / private mode */
   }

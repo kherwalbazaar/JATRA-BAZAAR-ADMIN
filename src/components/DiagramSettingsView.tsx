@@ -21,7 +21,17 @@ import { Seat } from '@/types';
 
 const DIAGRAM_BLOCKS = ['C2', 'A2', 'C3', 'C1', 'A1', 'A3', 'B1', 'B2', 'B3'];
 
-export default function DiagramSettingsView({ seats = [] }: { seats?: Seat[] }) {
+export default function DiagramSettingsView({
+  seats = [],
+  eventId,
+  eventTitle,
+  partyName,
+}: {
+  seats?: Seat[];
+  eventId?: string | null;
+  eventTitle?: string;
+  partyName?: string;
+}) {
   const {
     blocks,
     setBlocks,
@@ -34,7 +44,7 @@ export default function DiagramSettingsView({ seats = [] }: { seats?: Seat[] }) 
     setBlockChannel,
     setBlockName,
     reload,
-  } = useBlockCategories();
+  } = useBlockCategories(eventId);
   const seatStats = useMemo(() => buildSeatStats(seats), [seats]);
   const [query, setQuery] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -144,14 +154,27 @@ export default function DiagramSettingsView({ seats = [] }: { seats?: Seat[] }) 
   return (
     <div className="px-6 pt-6 pb-6 space-y-5">
       {/* Heading + actions */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-slate-900">Diagram — Block Categories</h2>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Manage block seating categories and configure real-time online ticket sales.
+            {eventId
+              ? <>Configuring block channels for <span className="font-bold text-indigo-700">{eventTitle || eventId}</span>.</>
+              : 'Manage block seating categories and configure real-time online ticket sales.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
+          {partyName && (
+            <div className="bg-indigo-50 border border-indigo-200 px-3.5 py-1.5 rounded-xl shadow-xs flex items-center gap-2">
+              <span className="text-lg leading-none">🎭</span>
+              <span className="text-lg sm:text-xl font-black text-indigo-950 tracking-tight uppercase">
+                {partyName}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
           <span
             className={`text-[10px] font-black uppercase px-2 py-1 rounded-md transition-opacity duration-300 ${
               savedFlash ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 opacity-100' : 'opacity-0'
@@ -192,6 +215,7 @@ export default function DiagramSettingsView({ seats = [] }: { seats?: Seat[] }) 
             <Plus className="w-4 h-4" />
             Online Status
           </button>
+          </div>
         </div>
       </div>
 

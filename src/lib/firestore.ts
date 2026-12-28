@@ -338,6 +338,18 @@ export async function getEventFormFormat(): Promise<Record<string, unknown> | nu
   return snap.exists() ? (snap.data() as Record<string, unknown>) : null;
 }
 
+/** Persist the currently active event selected in the Admin Header so customer views follow it. */
+export async function setActiveEventSetting(event: { id: string; title?: string }): Promise<void> {
+  if (!event?.id) return;
+  const payload = {
+    eventId: event.id,
+    title: event.title || '',
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(docRef(C.SETTINGS, 'activeEvent'), payload, { merge: true });
+  sbMirrorSettings('activeEvent', payload);
+}
+
 // ─── Diagram block categories ─────────────────────────────────────
 // Live list of block categories (name / enabled / channel flags).
 export function listenBlockCategories(
@@ -364,6 +376,60 @@ export function listenBlockCategories(
       onError?.(err);
     }
   );
+}
+
+/** Per-event block categories stored in settings/blockCategories__<eventId> (falls back to global). */
+export function listenBlockCategoriesForEvent(
+  eventId: string | null | undefined,
+  callback: (blocks: BlockCategory[], isPerEvent?: boolean) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const cleanId = String(eventId || '').trim();
+  if (!cleanId) {
+    return listenBlockCategories((b) => callback(b, false), onError);
+  }
+  return onSnapshot(
+    docRef(C.SETTINGS, `blockCategories__${cleanId}`),
+    (snap) => {
+      const data = snap.exists() ? (snap.data() as { blocks?: BlockCategory[] }) : null;
+      if (Array.isArray(data?.blocks) && data.blocks.length > 0) {
+        const sorted = [...data.blocks].sort((a, b) => {
+          const ao = typeof (a as BlockCategory & { order?: number }).order === 'number'
+            ? (a as BlockCategory & { order?: number }).order!
+            : 999;
+          const bo = typeof (b as BlockCategory & { order?: number }).order === 'number'
+            ? (b as BlockCategory & { order?: number }).order!
+            : 999;
+          return ao - bo;
+        });
+        callback(sorted, true);
+      } else {
+        callback([], false);
+      }
+    },
+    (err) => {
+      console.warn('listenBlockCategoriesForEvent error:', err);
+      onError?.(err);
+    }
+  );
+}
+
+export async function saveBlockCategoriesForEvent(
+  eventId: string | null | undefined,
+  blocks: BlockCategory[]
+): Promise<void> {
+  const cleanId = String(eventId || '').trim();
+  if (!cleanId) {
+    return saveBlockCategories(blocks);
+  }
+  const normalized = blocks.map((b, index) => ({ ...b, order: index }));
+  const payload = {
+    eventId: cleanId,
+    blocks: normalized,
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(docRef(C.SETTINGS, `blockCategories__${cleanId}`), payload, { merge: true });
+  sbMirrorSettings(`blockCategories__${cleanId}`, payload);
 }
 
 // Replace the whole block category set (upsert current, delete removed).
@@ -943,13 +1009,32 @@ export async function addBooking(
     for (const g of groups) {
       if (g.block) blocksToCheck.add(g.block);
     }
+    let eventBlocks: Array<{ id: string; online?: boolean; counter?: boolean }> | null = null;
+    if (showId) {
+      try {
+        const evCatSnap = await getDoc(docRef(C.SETTINGS, `blockCategories__${showId}`));
+        if (evCatSnap.exists()) {
+          const data = evCatSnap.data() as { blocks?: Array<{ id: string; online?: boolean; counter?: boolean }> };
+          if (Array.isArray(data?.blocks) && data.blocks.length > 0) {
+            eventBlocks = data.blocks;
+          }
+        }
+      } catch {}
+    }
+
     for (const bId of Array.from(blocksToCheck)) {
       try {
-        const { data: catData } = await sb
-          .from('block_categories')
-          .select('online, counter')
-          .eq('id', bId)
-          .maybeSingle();
+        let catData: { online?: boolean; counter?: boolean } | null =
+          eventBlocks?.find((b) => String(b.id || '').toUpperCase() === bId) || null;
+
+        if (!catData) {
+          const { data } = await sb
+            .from('block_categories')
+            .select('online, counter')
+            .eq('id', bId)
+            .maybeSingle();
+          catData = data;
+        }
 
         if (catData && (catData.online === true || catData.counter === false)) {
           throw new Error(`Block ${bId} is active for Online selling only. Seats in this block cannot be sold at the counter.`);

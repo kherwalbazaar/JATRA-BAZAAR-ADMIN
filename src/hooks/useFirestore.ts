@@ -667,6 +667,9 @@ export function useFirestore(): FirestoreState {
       }
     } catch {}
     setCurrentEvent(event);
+    fs.setActiveEventSetting({ id: event.id, title: event.title }).catch((err) => {
+      console.warn('setActiveEventSetting notice:', err);
+    });
   }, []);
 
   const handleAddEvent = useCallback(async (event: Omit<EventItem, 'id'>) => {
@@ -686,6 +689,7 @@ export function useFirestore(): FirestoreState {
     isLocalActionRef.current = true;
     const id = await fs.addEvent(event);
     setStoredEventId(id);
+    fs.setActiveEventSetting({ id, title: event.title }).catch(() => {});
     
     // Immediately fetch fresh data from database
     try {
