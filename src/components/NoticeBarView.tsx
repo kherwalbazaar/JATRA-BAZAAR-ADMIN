@@ -45,7 +45,7 @@ export default function NoticeBarView() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savedBanner, setSavedBanner] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   // Add notice form
@@ -58,11 +58,18 @@ export default function NoticeBarView() {
   const [editText, setEditText] = useState('');
   const [editLink, setEditLink] = useState('');
 
+  const showSuccessToast = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => {
+      setStatusMessage((prev) => (prev === msg ? '' : prev));
+    }, 3500);
+  };
+
   const loadConfig = useCallback(async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/notice-bar', {
+      const res = await fetch(`/api/notice-bar?t=${Date.now()}`, {
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -97,9 +104,15 @@ export default function NoticeBarView() {
     [config.items]
   );
 
-  const persistConfig = async (nextConfig: NoticeBarConfig, successTitle = 'Notice Bar Published!') => {
+  const persistConfig = async (
+    nextConfig: NoticeBarConfig,
+    toastMessage = 'Saved to database and synced to homepage.'
+  ): Promise<boolean> => {
+    const previousConfig = config;
+    setConfig(nextConfig);
     setSaving(true);
     setErrorMsg('');
+
     try {
       const res = await fetch('/api/notice-bar', {
         method: 'POST',
@@ -109,32 +122,31 @@ export default function NoticeBarView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
+        setConfig(previousConfig);
+        const message = data?.error || 'Could not save notice bar configuration.';
+        setErrorMsg(message);
         await adminAlert({
           type: 'error',
-          title: 'Failed to Save Notice Bar',
-          message: data?.error || 'Could not save notice bar configuration.',
+          title: 'Database Save Failed',
+          message,
         });
         return false;
       }
+
       const savedConfig: NoticeBarConfig = data.config;
       setConfig(savedConfig);
       setSavedSnapshot(JSON.stringify(savedConfig));
       setIsDefault(false);
       setUpdatedAt(data.updatedAt || savedConfig.updatedAt || new Date().toISOString());
-      setSavedBanner(true);
-      setTimeout(() => setSavedBanner(false), 3500);
-      await adminAlert({
-        type: 'updated',
-        title: successTitle,
-        subtitle: 'Live on Homepage',
-        message: 'Notice bar settings have been saved to the database and synced to the customer homepage.',
-      });
+      showSuccessToast(toastMessage);
       return true;
     } catch {
+      setConfig(previousConfig);
+      setErrorMsg('Network error while saving to database.');
       await adminAlert({
         type: 'error',
         title: 'Network Error',
-        message: 'Could not reach the server to save notice bar settings.',
+        message: 'Could not reach the server to save notice bar changes.',
       });
       return false;
     } finally {
@@ -142,8 +154,9 @@ export default function NoticeBarView() {
     }
   };
 
-  const handleAddNotice = (e: React.FormEvent) => {
+  const handleAddNotice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const cleanText = newText.trim();
     if (!cleanText) return;
 
@@ -162,13 +175,17 @@ export default function NoticeBarView() {
       order: config.items.length,
     };
 
-    setConfig((prev) => ({
-      ...prev,
-      items: [...prev.items, item].map((entry, idx) => ({ ...entry, order: idx })),
-    }));
-    setNewText('');
-    setNewLink('');
-    setNewActive(true);
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      items: [...config.items, item].map((entry, idx) => ({ ...entry, order: idx })),
+    };
+
+    const ok = await persistConfig(nextConfig, 'Notice added and saved to database.');
+    if (ok) {
+      setNewText('');
+      setNewLink('');
+      setNewActive(true);
+    }
   };
 
   const handleStartEdit = (item: NoticeItem) => {
@@ -178,7 +195,8 @@ export default function NoticeBarView() {
     setErrorMsg('');
   };
 
-  const handleSaveEdit = (id: string) => {
+  const handleSaveEdit = async (id: string) => {
+    if (saving) return;
     const cleanText = editText.trim();
     if (!cleanText) return;
 
@@ -189,9 +207,9 @@ export default function NoticeBarView() {
     }
     setErrorMsg('');
 
-    setConfig((prev) => ({
-      ...prev,
-      items: prev.items.map((item) =>
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      items: config.items.map((item) =>
         item.id === id
           ? {
               ...item,
@@ -200,69 +218,99 @@ export default function NoticeBarView() {
             }
           : item
       ),
-    }));
-    setEditingId(null);
+    };
+
+    const ok = await persistConfig(nextConfig, 'Notice updated in database.');
+    if (ok) {
+      setEditingId(null);
+    }
   };
 
-  const handleToggleItem = (id: string) => {
-    setConfig((prev) => ({
-      ...prev,
-      items: prev.items.map((item) =>
+  const handleToggleItem = async (id: string) => {
+    if (saving) return;
+    const target = config.items.find((item) => item.id === id);
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      items: config.items.map((item) =>
         item.id === id ? { ...item, isActive: !item.isActive } : item
       ),
-    }));
+    };
+    await persistConfig(
+      nextConfig,
+      target?.isActive ? 'Notice paused in database.' : 'Notice enabled in database.'
+    );
   };
 
-  const handleMoveItem = (index: number, direction: -1 | 1) => {
+  const handleMoveItem = async (index: number, direction: -1 | 1) => {
+    if (saving) return;
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= config.items.length) return;
-    setConfig((prev) => {
-      const next = [...prev.items];
-      const [moved] = next.splice(index, 1);
-      next.splice(targetIndex, 0, moved);
-      return {
-        ...prev,
-        items: next.map((item, idx) => ({ ...item, order: idx })),
-      };
-    });
+    const next = [...config.items];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      items: next.map((item, idx) => ({ ...item, order: idx })),
+    };
+    await persistConfig(nextConfig, 'Notice order saved to database.');
   };
 
   const handleDeleteItem = async (item: NoticeItem) => {
+    if (saving) return;
     const ok = await adminConfirm({
       type: 'delete',
       title: 'Delete Notice?',
-      subtitle: 'Remove Announcement',
-      message: 'Remove this notice from the homepage notice bar?',
+      subtitle: 'Permanent Database Delete',
+      message: 'This notice will be permanently removed from the database and homepage.',
       itemTitle: item.text,
       itemSubtitle: item.linkUrl ? `Link: ${item.linkUrl}` : 'No link attached',
       confirmText: 'Delete Notice',
     });
     if (!ok) return;
 
-    setConfig((prev) => ({
-      ...prev,
-      items: prev.items
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      items: config.items
         .filter((entry) => entry.id !== item.id)
         .map((entry, idx) => ({ ...entry, order: idx })),
-    }));
-    if (editingId === item.id) setEditingId(null);
+    };
+
+    const saved = await persistConfig(nextConfig, 'Notice deleted from database.');
+    if (saved && editingId === item.id) {
+      setEditingId(null);
+    }
+  };
+
+  const handleToggleVisibility = async () => {
+    if (saving) return;
+    const nextEnabled = !config.enabled;
+    const nextConfig: NoticeBarConfig = {
+      ...config,
+      enabled: nextEnabled,
+    };
+    await persistConfig(
+      nextConfig,
+      nextEnabled ? 'Notice bar is now visible on homepage.' : 'Notice bar is now hidden on homepage.'
+    );
   };
 
   const handleResetDefaults = async () => {
+    if (saving) return;
     const ok = await adminConfirm({
       type: 'warning',
       title: 'Reset to Default Notices?',
-      subtitle: 'Restore Defaults',
-      message: 'This will replace the current draft notices with the 4 default announcements. Click Save & Publish afterward to update the live site.',
-      confirmText: 'Reset Draft',
+      subtitle: 'Restore Defaults in Database',
+      message: 'This will replace the current notices in the database with the 4 default announcements.',
+      confirmText: 'Reset & Save',
     });
     if (!ok) return;
 
-    setConfig({
+    const nextConfig: NoticeBarConfig = {
       ...DEFAULT_NOTICE_BAR_CONFIG,
       items: DEFAULT_NOTICE_BAR_CONFIG.items.map((item) => ({ ...item })),
-    });
-    setEditingId(null);
+    };
+    const saved = await persistConfig(nextConfig, 'Default notices restored in database.');
+    if (saved) setEditingId(null);
   };
 
   const previewItems = useMemo(() => {
@@ -283,7 +331,7 @@ export default function NoticeBarView() {
             <span>Homepage Notice Bar</span>
           </h2>
           <p className="text-xs text-slate-500 font-semibold mt-1">
-            Manage the running announcement ticker shown directly below the hero banner slider on Jatra Bazaar.
+            All additions, edits, reordering, pauses, and deletions save directly to the database.
           </p>
         </div>
 
@@ -308,34 +356,34 @@ export default function NoticeBarView() {
           </button>
           <button
             type="button"
-            onClick={() => persistConfig(config)}
+            onClick={() => persistConfig(config, 'Display settings saved to database.')}
             disabled={loading || saving}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#4f39f6] hover:bg-[#432ee0] text-white text-xs font-bold shadow-md shadow-indigo-600/25 transition-all active:scale-95 disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>{saving ? 'Saving…' : 'Save & Publish'}</span>
+            <span>{saving ? 'Saving…' : 'Save Settings'}</span>
           </button>
         </div>
       </div>
 
       {/* Status alerts */}
-      {savedBanner && (
+      {statusMessage && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl flex items-center gap-2 text-xs font-bold">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-          <span>Notice bar saved to database and published to the homepage!</span>
+          <span>{statusMessage}</span>
         </div>
       )}
 
-      {hasUnsavedChanges && (
+      {hasUnsavedChanges && !saving && (
         <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-xs font-bold">
-          <span>You have unsaved changes. Click &ldquo;Save &amp; Publish&rdquo; to push them live.</span>
+          <span>Display settings modified. Click &ldquo;Save Settings&rdquo; to update badge label or speed.</span>
           <button
             type="button"
-            onClick={() => persistConfig(config)}
+            onClick={() => persistConfig(config, 'Display settings saved to database.')}
             disabled={saving}
             className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex-shrink-0"
           >
-            Publish Now
+            Save Now
           </button>
         </div>
       )}
@@ -354,7 +402,7 @@ export default function NoticeBarView() {
             <h3 className="text-sm font-black text-slate-900">Live Homepage Preview</h3>
             {isDefault && (
               <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                Default Preset (Not saved to DB yet)
+                Default Preset
               </span>
             )}
           </div>
@@ -380,7 +428,7 @@ export default function NoticeBarView() {
           </div>
         ) : activeItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 py-3 px-4 text-xs font-semibold text-amber-800">
-            No active notices. Add or enable at least one notice to show the bar below the slider.
+            No active notices. Add or enable a notice below to show the bar below the slider.
           </div>
         ) : (
           <div className="admin-notice-wrap relative flex items-center w-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 border border-amber-500/70 rounded-xl shadow-xs overflow-hidden">
@@ -419,20 +467,33 @@ export default function NoticeBarView() {
 
       {/* Display Configuration */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-        <h3 className="text-sm font-black text-slate-900">Bar Display Settings</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-black text-slate-900">Bar Display Settings</h3>
+          {hasUnsavedChanges && (
+            <button
+              type="button"
+              onClick={() => persistConfig(config, 'Display settings saved to database.')}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" /> Save Display Settings
+            </button>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200/70">
             <div className="pr-3">
               <span className="text-xs font-bold text-slate-800 block">Show Below Slider</span>
               <span className="text-[10px] text-slate-500 font-medium">
-                Master toggle for homepage visibility
+                Saves immediately to database
               </span>
             </div>
             <button
               type="button"
-              onClick={() => setConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+              disabled={saving || loading}
+              onClick={handleToggleVisibility}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-50 ${
                 config.enabled
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-200 text-slate-600'
@@ -472,8 +533,14 @@ export default function NoticeBarView() {
                   <button
                     key={preset.label}
                     type="button"
-                    onClick={() => setConfig((prev) => ({ ...prev, speedSeconds: preset.val }))}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                    disabled={saving}
+                    onClick={() =>
+                      persistConfig(
+                        { ...config, speedSeconds: preset.val },
+                        `Scroll speed set to ${preset.label} (${preset.val}s) in database.`
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold disabled:opacity-50 ${
                       config.speedSeconds === preset.val
                         ? 'bg-indigo-600 text-white'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -577,11 +644,11 @@ export default function NoticeBarView() {
 
           <button
             type="submit"
-            disabled={!newText.trim()}
+            disabled={!newText.trim() || saving || loading}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold transition-all"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add to List</span>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            <span>Add &amp; Save Notice</span>
           </button>
         </div>
       </form>
@@ -593,7 +660,7 @@ export default function NoticeBarView() {
             Notice Queue ({config.items.length})
           </h3>
           <span className="text-[11px] font-semibold text-slate-400">
-            Use arrows to change scroll order
+            Every edit or delete saves straight to database
           </span>
         </div>
 
@@ -603,7 +670,7 @@ export default function NoticeBarView() {
           </div>
         ) : config.items.length === 0 ? (
           <div className="py-10 text-center border border-dashed border-slate-200 rounded-2xl text-xs font-semibold text-slate-400">
-            No notices added yet. Use the form above to add your first announcement.
+            No notices in database. Use the form above to add an announcement.
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -639,18 +706,20 @@ export default function NoticeBarView() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
+                          disabled={saving}
                           onClick={() => setEditingId(null)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                         >
                           <X className="w-3.5 h-3.5" /> Cancel
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveEdit(item.id)}
-                          disabled={!editText.trim()}
+                          disabled={!editText.trim() || saving}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-xs font-bold text-white"
                         >
-                          <Check className="w-3.5 h-3.5" /> Apply
+                          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          Save Edit
                         </button>
                       </div>
                     </div>
@@ -686,7 +755,7 @@ export default function NoticeBarView() {
                         <button
                           type="button"
                           onClick={() => handleMoveItem(idx, -1)}
-                          disabled={idx === 0}
+                          disabled={idx === 0 || saving}
                           title="Move up"
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-30"
                         >
@@ -695,7 +764,7 @@ export default function NoticeBarView() {
                         <button
                           type="button"
                           onClick={() => handleMoveItem(idx, 1)}
-                          disabled={idx === config.items.length - 1}
+                          disabled={idx === config.items.length - 1 || saving}
                           title="Move down"
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-30"
                         >
@@ -703,8 +772,9 @@ export default function NoticeBarView() {
                         </button>
                         <button
                           type="button"
+                          disabled={saving}
                           onClick={() => handleToggleItem(item.id)}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors disabled:opacity-50 ${
                             item.isActive
                               ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                               : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -714,17 +784,19 @@ export default function NoticeBarView() {
                         </button>
                         <button
                           type="button"
+                          disabled={saving}
                           onClick={() => handleStartEdit(item)}
                           title="Edit notice"
-                          className="p-1.5 rounded-lg border border-slate-200 text-indigo-600 hover:bg-indigo-50"
+                          className="p-1.5 rounded-lg border border-slate-200 text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
+                          disabled={saving}
                           onClick={() => handleDeleteItem(item)}
                           title="Delete notice"
-                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
