@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Trash2, CalendarPlus } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, FIRESTORE_COLLECTIONS } from '@/lib/firebase';
 import { updateEvent, deleteEvent } from '@/lib/firestore';
-import EventForm from '@/components/EventForm';
+import EventForm, { type EventFormHandle } from '@/components/EventForm';
 import { EventItem } from '@/types';
 import { useAdminPopup } from '@/context/AdminPopupContext';
 
@@ -19,6 +19,8 @@ function EditEventForm() {
   const [deleting, setDeleting] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [eventData, setEventData] = useState<EventItem | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const formRef = useRef<EventFormHandle>(null);
   const popup = useAdminPopup();
 
   const goBack = () => {
@@ -26,6 +28,31 @@ function EditEventForm() {
       router.back();
     } else {
       router.push('/');
+    }
+  };
+
+  const handleBack = async () => {
+    const isDirty = hasUnsavedChanges || Boolean(formRef.current?.isDirty());
+    if (!isDirty) {
+      goBack();
+      return;
+    }
+
+    const choice = await popup.promptUnsaved({
+      title: 'Unsaved Event Changes',
+      subtitle: 'Save Before Going Back?',
+      message: 'You have edited this event without saving. Save your changes now, or discard them before going back?',
+      itemTitle: eventData?.title || eventData?.subtitle || 'Update Event',
+      itemSubtitle: eventData?.venue || eventData?.address || undefined,
+      saveText: 'Save & Go Back',
+      cancelText: 'Keep Editing',
+      discardText: 'Discard & Back',
+    });
+
+    if (choice === 'save') {
+      await formRef.current?.submit();
+    } else if (choice === 'discard') {
+      goBack();
     }
   };
 
@@ -147,8 +174,9 @@ function EditEventForm() {
       <div className="bg-[#0f1430] text-white px-6 py-4 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-4">
           <button
-            onClick={goBack}
+            onClick={handleBack}
             className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+            title="Back"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -157,7 +185,14 @@ function EditEventForm() {
               <CalendarPlus className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-sm font-black tracking-wide">Update Event</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-black tracking-wide">Update Event</h1>
+                {hasUnsavedChanges && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-extrabold">
+                    Unsaved
+                  </span>
+                )}
+              </div>
               <p className="text-[10px] text-slate-400 font-semibold">{eventData.title}</p>
             </div>
           </div>
@@ -175,11 +210,13 @@ function EditEventForm() {
       {/* Form */}
       <div className="max-w-4xl mx-auto px-6 py-8">
         <EventForm
+          ref={formRef}
           initial={eventData}
           submitting={saving}
           submitLabel={saving ? 'Saving...' : 'Update Event'}
           onSubmit={handleSave}
-          onCancel={goBack}
+          onCancel={handleBack}
+          onDirtyChange={setHasUnsavedChanges}
         />
       </div>
     </div>

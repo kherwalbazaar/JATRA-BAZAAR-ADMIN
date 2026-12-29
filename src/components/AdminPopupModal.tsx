@@ -12,6 +12,8 @@ import {
   PlusCircle,
   AlertCircle,
   HelpCircle,
+  Save,
+  LogOut,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -45,9 +47,11 @@ export interface PopupOptions {
   itemSummary?: PopupItemSummary;
   confirmText?: string;
   cancelText?: string;
+  discardText?: string;
   showCancel?: boolean;
   onConfirm?: () => void | Promise<void>;
   onCancel?: () => void;
+  onDiscard?: () => void;
   celebrate?: boolean;
 }
 
@@ -181,6 +185,13 @@ export default function AdminPopupModal({
     onClose();
   };
 
+  const handleDiscardClick = () => {
+    if (options.onDiscard) {
+      options.onDiscard();
+    }
+    onClose();
+  };
+
   const handleCancelClick = () => {
     if (options.onCancel) {
       options.onCancel();
@@ -268,31 +279,70 @@ export default function AdminPopupModal({
         </div>
 
         {/* Actions Footer */}
-        <div className="px-6 pb-6 pt-1 flex items-center gap-3">
-          {showCancelButton && (
+        {options.discardText ? (
+          <div className="px-6 pb-6 pt-1 space-y-2.5">
             <button
               type="button"
-              onClick={handleCancelClick}
+              onClick={handleConfirmClick}
               disabled={isLoading}
-              className="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-700 text-xs font-black rounded-2xl transition-all duration-150 disabled:opacity-50"
+              className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-700 hover:via-violet-700 hover:to-purple-700 text-white text-xs font-black rounded-2xl shadow-lg shadow-indigo-500/25 active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              {cancelText}
+              {isLoading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  <span>{confirmText}</span>
+                </>
+              )}
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleConfirmClick}
-            disabled={isLoading}
-            className={`flex-1 py-3 px-4 text-white text-xs font-black rounded-2xl shadow-md active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-1.5 disabled:opacity-60 ${confirmBtnGradient}`}
-          >
-            {isLoading ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
-            ) : (
-              <span>{confirmText}</span>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleCancelClick}
+                disabled={isLoading}
+                className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-700 text-xs font-black rounded-2xl transition-all duration-150 disabled:opacity-50"
+              >
+                {cancelText}
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardClick}
+                disabled={isLoading}
+                className="flex-1 py-2.5 px-3 bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-700 border border-rose-200 text-xs font-black rounded-2xl transition-all duration-150 flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{options.discardText}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="px-6 pb-6 pt-1 flex items-center gap-3">
+            {showCancelButton && (
+              <button
+                type="button"
+                onClick={handleCancelClick}
+                disabled={isLoading}
+                className="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-700 text-xs font-black rounded-2xl transition-all duration-150 disabled:opacity-50"
+              >
+                {cancelText}
+              </button>
             )}
-          </button>
-        </div>
+
+            <button
+              type="button"
+              onClick={handleConfirmClick}
+              disabled={isLoading}
+              className={`flex-1 py-3 px-4 text-white text-xs font-black rounded-2xl shadow-md active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-1.5 disabled:opacity-60 ${confirmBtnGradient}`}
+            >
+              {isLoading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <span>{confirmText}</span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Save, AlertCircle, Loader2, Lock, User, Phone, Mail, DoorOpen, CreditCard, Hash } from 'lucide-react';
 import { BookingItem, PaymentMethod } from '@/types';
 import { updateBooking } from '@/lib/firestore';
+import { useAdminPopup } from '@/context/AdminPopupContext';
 
 const PAYMENT_METHODS: PaymentMethod[] = ['Cash', 'UPI', 'Card', 'Net Banking', 'Wallet', 'Other'];
 
@@ -15,6 +16,7 @@ interface EditBookingModalProps {
 }
 
 export default function EditBookingModal({ booking, isOpen, onClose, onSaved }: EditBookingModalProps) {
+  const { promptUnsaved } = useAdminPopup();
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -39,6 +41,16 @@ export default function EditBookingModal({ booking, isOpen, onClose, onSaved }: 
   if (!isOpen || !booking) return null;
 
   const isLocked = booking.status === 'Cancelled' || booking.status === 'Refunded';
+
+  const isDirty = Boolean(
+    !isLocked &&
+      (customerName.trim() !== (booking.customerName || '').trim() ||
+        customerPhone.trim() !== (booking.customerPhone || '').trim() ||
+        customerEmail.trim() !== (booking.customerEmail || '').trim() ||
+        assignedGate.trim() !== (booking.assignedGate || '').trim() ||
+        paymentMethod !== ((booking.paymentMethod as PaymentMethod) || 'Cash') ||
+        transactionId.trim() !== (booking.transactionId || '').trim())
+  );
 
   const handleSave = async () => {
     if (!customerName.trim()) {
@@ -66,12 +78,35 @@ export default function EditBookingModal({ booking, isOpen, onClose, onSaved }: 
     }
   };
 
+  const handleRequestClose = async () => {
+    if (saving) return;
+    if (!isDirty) {
+      onClose();
+      return;
+    }
+    const choice = await promptUnsaved({
+      title: 'Unsaved Booking Changes',
+      subtitle: 'Save Before Closing?',
+      message: 'You edited this booking without saving. Would you like to save your changes or discard them?',
+      itemTitle: `${booking.customerName} (${booking.ticketNumber})`,
+      itemSubtitle: booking.ticketTypeName,
+      saveText: 'Save & Close',
+      cancelText: 'Keep Editing',
+      discardText: 'Discard',
+    });
+    if (choice === 'save') {
+      await handleSave();
+    } else if (choice === 'discard') {
+      onClose();
+    }
+  };
+
   const inputCls =
     'w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all disabled:opacity-50';
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
+      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={handleRequestClose} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white flex items-center justify-between px-5 py-4 border-b border-slate-100 rounded-t-2xl">
           <div>
@@ -81,7 +116,7 @@ export default function EditBookingModal({ booking, isOpen, onClose, onSaved }: 
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleRequestClose}
             className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
             disabled={saving}
           >
@@ -212,7 +247,7 @@ export default function EditBookingModal({ booking, isOpen, onClose, onSaved }: 
 
         <div className="sticky bottom-0 bg-white flex items-center justify-end gap-2 px-5 py-4 border-t border-slate-100 rounded-b-2xl">
           <button
-            onClick={onClose}
+            onClick={handleRequestClose}
             disabled={saving}
             className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors disabled:opacity-50"
           >

@@ -1,11 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { Save, Plus, Trash2, Link2, FileText, Check, MoreVertical, Pencil, Theater } from 'lucide-react';
 import { EventItem, EventActor, PartyItem } from '@/types';
 import { getEventsOnce } from '@/lib/firestore';
 import { computeParties, getPartyByName, syncRemoteParties } from '@/lib/parties';
 import { useAdminPopup } from '@/context/AdminPopupContext';
+
+export interface EventFormHandle {
+  submit: () => Promise<boolean>;
+  isDirty: () => boolean;
+}
 
 interface EventFormProps {
   initial?: Partial<EventItem> | null;
@@ -14,6 +19,7 @@ interface EventFormProps {
   enableDraft?: boolean;
   onSubmit: (data: Omit<EventItem, 'id'>) => Promise<void> | void;
   onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const DRAFT_KEY = 'jatra_event_draft';
@@ -140,7 +146,10 @@ const inputCls =
   'w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:border-indigo-500 outline-none transition';
 const labelCls = 'text-[11px] font-black uppercase text-slate-500 block mb-1.5';
 
-export default function EventForm({ initial, submitting, submitLabel, enableDraft, onSubmit, onCancel }: EventFormProps) {
+const EventForm = forwardRef<EventFormHandle, EventFormProps>(function EventForm(
+  { initial, submitting, submitLabel, enableDraft, onSubmit, onCancel, onDirtyChange },
+  ref
+) {
   const { alert: adminAlert } = useAdminPopup();
   // Boot source: saved draft (create page only) takes priority over initial data
   const [boot] = useState(() => {
@@ -203,10 +212,39 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
   const [singer, setSinger] = useState(src?.singer || '');
   const [trailerUrl, setTrailerUrl] = useState(src?.trailerUrl || '');
 
-  // Snapshot of the untouched form (edit mode only) — used to skip no-op updates
+  // Snapshot of the untouched form — used to detect unsaved edits & skip no-op updates
   const [originalPayload] = useState<Omit<EventItem, 'id'> | null>(() =>
     initial ? buildPayload() : null
   );
+  const [mountSnapshot] = useState<string>(() => JSON.stringify(buildPayload()));
+  const [userEdited, setUserEdited] = useState(false);
+  const submittedRef = useRef(false);
+
+  const computeDirty = (): boolean => {
+    if (submittedRef.current) return false;
+    if (!userEdited) return false;
+    const currentSnapshot = JSON.stringify(buildPayload());
+    if (originalPayload) {
+      return currentSnapshot !== JSON.stringify(originalPayload);
+    }
+    return currentSnapshot !== mountSnapshot || Boolean(actorNameInput.trim() || actorPhotoInput.trim());
+  };
+
+  const dirty = computeDirty();
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [dirty]);
 
   const handleAddActor = () => {
     const name = actorNameInput.trim();
@@ -511,8 +549,7 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
     return payload;
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitForm = async (): Promise<boolean> => {
     const cleanTitle = title === NEW_OPTION ? '' : title.trim();
     if (!cleanTitle || !eventTitle.trim() || !address.trim() || !year || !month || !dayOfMonth) {
       adminAlert({
@@ -521,7 +558,7 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
         message: 'Please fill all required fields: Story Name, Event Title, Address, Year, Month, and Day.',
         type: 'warning',
       });
-      return;
+      return false;
     }
 
     const payload = buildPayload();
@@ -529,11 +566,29 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
     if (originalPayload && JSON.stringify(payload) === JSON.stringify(originalPayload)) {
       setNoChanges(true);
       setTimeout(() => onCancel(), 900);
-      return;
+      return false;
     }
 
-    await onSubmit(payload);
-    if (enableDraft) clearDraft();
+    submittedRef.current = true;
+    try {
+      await onSubmit(payload);
+      setUserEdited(false);
+      if (enableDraft) clearDraft();
+      return true;
+    } catch {
+      submittedRef.current = false;
+      return false;
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    submit: submitForm,
+    isDirty: computeDirty,
+  }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitForm();
   };
 
   const handleSaveDraft = () => {
@@ -595,7 +650,17 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+    <form
+      onSubmit={handleSubmit}
+      onChangeCapture={() => setUserEdited(true)}
+      onClickCapture={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button[type="button"]')) {
+          setUserEdited(true);
+        }
+      }}
+      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6"
+    >
       {/* Draft restored notice */}
       {enableDraft && draftRestored && (
         <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-xs font-bold">
@@ -1307,4 +1372,6 @@ export default function EventForm({ initial, submitting, submitLabel, enableDraf
       </div>
     </form>
   );
-}
+});
+
+export default EventForm;

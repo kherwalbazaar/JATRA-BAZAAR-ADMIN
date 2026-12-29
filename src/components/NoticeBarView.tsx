@@ -37,7 +37,13 @@ const QUICK_LINKS = [
   { label: 'Support', value: '/support' },
 ];
 
-export default function NoticeBarView() {
+interface NoticeBarViewProps {
+  onRegisterUnsavedGuard?: (
+    guard: { isDirty: () => boolean; save: () => Promise<boolean>; title?: string; itemTitle?: string } | null
+  ) => void;
+}
+
+export default function NoticeBarView({ onRegisterUnsavedGuard }: NoticeBarViewProps = {}) {
   const { alert: adminAlert, confirm: adminConfirm } = useAdminPopup();
 
   const [config, setConfig] = useState<NoticeBarConfig>(DEFAULT_NOTICE_BAR_CONFIG);
@@ -99,6 +105,18 @@ export default function NoticeBarView() {
     if (!savedSnapshot) return false;
     return JSON.stringify(config) !== savedSnapshot;
   }, [config, savedSnapshot]);
+
+  const isDirtyNow = hasUnsavedChanges || editingId !== null;
+
+  useEffect(() => {
+    if (!isDirtyNow) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirtyNow]);
 
   const activeItems = useMemo(
     () => config.items.filter((item) => item.isActive && item.text.trim().length > 0),
@@ -319,6 +337,17 @@ export default function NoticeBarView() {
     const repeatCount = Math.max(1, Math.ceil(4 / activeItems.length));
     return Array.from({ length: repeatCount }, () => activeItems).flat();
   }, [config.enabled, activeItems]);
+
+  useEffect(() => {
+    if (!onRegisterUnsavedGuard) return;
+    onRegisterUnsavedGuard({
+      isDirty: () => isDirtyNow,
+      save: () => persistConfig(config, 'Notice bar settings saved to database.'),
+      title: 'Unsaved Notice Bar Changes',
+      itemTitle: 'Homepage Notice Bar',
+    });
+    return () => onRegisterUnsavedGuard(null);
+  });
 
   return (
     <div className="p-6 space-y-6 max-w-5xl">

@@ -47,7 +47,7 @@ import { UserPlus, Plus, Building2, MapPin, Calendar, ChevronDown, LayoutGrid, C
 function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
   const { session, setViewAs } = useAdminSession();
   const router = useRouter();
-  const { confirm: adminConfirm, alert: adminAlert } = useAdminPopup();
+  const { confirm: adminConfirm, alert: adminAlert, promptUnsaved } = useAdminPopup();
   const {
     events: eventsList,
     currentEvent,
@@ -82,39 +82,130 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
     retryConnection,
   } = useFirestore();
 
-  // UI State (active tab persisted so Back from edit/details restores the same section)
-  const [currentTab, setCurrentTabState] = useState<NavigationTab>('dashboard');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const ALL_VALID_TABS: NavigationTab[] = [
+    'dashboard',
+    'events',
+    'parties',
+    'tickets-types',
+    'create-seat',
+    'diagram',
+    'counter-booking',
+    'party-booking',
+    'committee-applications',
+    'bookings',
+    'active-tickets',
+    'cancelled-tickets',
+    'cancellation-history',
+    'refunds',
+    'tickets',
+    'scanner-members',
+    'scan-history',
+    'online-history',
+    'payments',
+    'customers',
+    'notice-bar',
+    'settings',
+    'logs',
+  ];
 
-  const setCurrentTab = (tab: NavigationTab) => {
-    setCurrentTabState(tab);
+  const resolveInitialTab = (): NavigationTab => {
+    if (typeof window === 'undefined') return 'dashboard';
     try {
-      sessionStorage.setItem('jatra_active_tab', tab);
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab && ALL_VALID_TABS.includes(urlTab as NavigationTab) && allowedTabs.has(urlTab as NavigationTab)) {
+        return urlTab as NavigationTab;
+      }
+      const sessTab = sessionStorage.getItem('jatra_active_tab');
+      if (sessTab && ALL_VALID_TABS.includes(sessTab as NavigationTab) && allowedTabs.has(sessTab as NavigationTab)) {
+        return sessTab as NavigationTab;
+      }
+      const localTab = localStorage.getItem('jatra_active_tab');
+      if (localTab && ALL_VALID_TABS.includes(localTab as NavigationTab) && allowedTabs.has(localTab as NavigationTab)) {
+        return localTab as NavigationTab;
+      }
     } catch {
       /* ignore */
     }
+    if (allowedTabs.has('dashboard')) return 'dashboard';
+    const firstAllowed = ALL_VALID_TABS.find((t) => allowedTabs.has(t));
+    return firstAllowed || 'dashboard';
   };
+
+  // UI State (active tab persisted in URL + storage so refresh & Back keep the same page)
+  const [currentTab, setCurrentTabState] = useState<NavigationTab>(resolveInitialTab);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const unsavedGuardRef = useRef<{
+    isDirty: () => boolean;
+    save: () => Promise<boolean>;
+    title?: string;
+    itemTitle?: string;
+  } | null>(null);
+
+  const syncTabUrlAndStorage = (tab: NavigationTab) => {
+    try {
+      sessionStorage.setItem('jatra_active_tab', tab);
+      localStorage.setItem('jatra_active_tab', tab);
+    } catch {
+      /* ignore */
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (tab === 'dashboard') url.searchParams.delete('tab');
+        else url.searchParams.set('tab', tab);
+        const nextHref = `${url.pathname}${url.search}${url.hash}`;
+        if (nextHref !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+          window.history.replaceState(null, '', nextHref);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  const setCurrentTab = (tab: NavigationTab) => {
+    setCurrentTabState(tab);
+    syncTabUrlAndStorage(tab);
+  };
+
+  const handleTabChange = async (nextTab: NavigationTab) => {
+    if (nextTab === currentTab) return;
+    const guard = unsavedGuardRef.current;
+    if (guard && guard.isDirty()) {
+      const choice = await promptUnsaved({
+        title: guard.title || 'Unsaved Changes',
+        subtitle: 'Save Before Leaving?',
+        message: 'You have unsaved changes in this section. Save them now or discard before switching tabs?',
+        itemTitle: guard.itemTitle,
+        saveText: 'Save & Switch',
+        cancelText: 'Keep Editing',
+        discardText: 'Discard & Switch',
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save') {
+        const ok = await guard.save();
+        if (!ok) return;
+      }
+    }
+    setCurrentTab(nextTab);
+  };
+
+  // Ensure URL/storage matches restored initial tab on mount
+  useEffect(() => {
+    syncTabUrlAndStorage(currentTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Switching into or out of a committee view changes which tabs are open, so
   // land on Dashboard instead of leaving the panel on a now-closed section.
-  const lastViewAsRef = useRef<string | null>(null);
+  const lastViewAsRef = useRef<string | null>(session?.viewingAs?.id || null);
   useEffect(() => {
     const viewId = session?.viewingAs?.id || null;
     if (lastViewAsRef.current === viewId) return;
     lastViewAsRef.current = viewId;
     if (!allowedTabs.has(currentTab) && allowedTabs.has('dashboard')) setCurrentTab('dashboard');
   }, [allowedTabs, currentTab, session?.viewingAs?.id]);
-
-  useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem('jatra_active_tab');
-      const validTabs: NavigationTab[] = ['dashboard', 'events', 'parties', 'tickets-types', 'create-seat', 'diagram', 'counter-booking', 'party-booking', 'bookings', 'active-tickets', 'cancelled-tickets', 'cancellation-history', 'refunds', 'tickets', 'scanner-members', 'scan-history', 'online-history', 'payments', 'customers', 'notice-bar', 'settings', 'logs'];
-      if (saved && validTabs.includes(saved as NavigationTab)) setCurrentTabState(saved as NavigationTab);
-    } catch {
-      /* ignore */
-    }
-  }, []);
 
   // Sidebar hide/show state persisted across sessions
   useEffect(() => {
@@ -330,7 +421,7 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
       {/* 1. Left Sidebar Navigation */}
       <Sidebar
         currentTab={currentTab}
-        onTabChange={setCurrentTab}
+        onTabChange={handleTabChange}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
         allowedTabs={allowedTabs}
@@ -762,7 +853,7 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
           )}
 
           {currentTab === 'notice-bar' && (
-            <NoticeBarView />
+            <NoticeBarView onRegisterUnsavedGuard={(guard) => { unsavedGuardRef.current = guard; }} />
           )}
 
           {(currentTab === 'settings' || currentTab === 'logs') && (
