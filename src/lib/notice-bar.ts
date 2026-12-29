@@ -48,7 +48,7 @@ export const DEFAULT_NOTICE_ITEMS: NoticeItem[] = [
 export const DEFAULT_NOTICE_BAR_CONFIG: NoticeBarConfig = {
   enabled: true,
   badgeLabel: 'Notice',
-  speedSeconds: 24,
+  speedSeconds: 90,
   items: DEFAULT_NOTICE_ITEMS,
 };
 
@@ -71,7 +71,7 @@ export function shapeNoticeBarConfig(raw: unknown, fallBackToDefaults = true): N
       : {
           enabled: true,
           badgeLabel: 'Notice',
-          speedSeconds: 24,
+          speedSeconds: 90,
           items: [],
         };
   }
@@ -80,8 +80,8 @@ export function shapeNoticeBarConfig(raw: unknown, fallBackToDefaults = true): N
   const badgeLabel = String(record.badgeLabel ?? 'Notice').trim().slice(0, 24) || 'Notice';
   const parsedSpeed = Number(record.speedSeconds);
   const speedSeconds = Number.isFinite(parsedSpeed)
-    ? Math.min(60, Math.max(10, Math.round(parsedSpeed)))
-    : 24;
+    ? Math.min(180, Math.max(30, Math.round(parsedSpeed)))
+    : 90;
 
   const rawItems = Array.isArray(record.items) ? record.items : [];
   const items: NoticeItem[] = rawItems

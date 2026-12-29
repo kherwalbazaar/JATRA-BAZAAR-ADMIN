@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
+  ChevronRight,
 } from 'lucide-react';
 import {
   DEFAULT_NOTICE_BAR_CONFIG,
@@ -431,34 +432,43 @@ export default function NoticeBarView() {
             No active notices. Add or enable a notice below to show the bar below the slider.
           </div>
         ) : (
-          <div className="admin-notice-wrap relative flex items-center w-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 border border-amber-500/70 rounded-xl shadow-xs overflow-hidden">
-            <div className="flex-shrink-0 z-10 flex items-center gap-1.5 bg-red-600 text-white pl-3 pr-4 py-2 text-[11px] font-black uppercase tracking-wider shadow-md rounded-r-full">
+          <div className="admin-notice-wrap relative flex items-center h-9 w-full rounded-xl shadow-xs overflow-hidden">
+            <div
+              className="flex-shrink-0 h-9 z-10 flex items-center justify-center bg-red-600 text-white px-3"
+              title={config.badgeLabel || 'Notice'}
+            >
               <Megaphone className="w-3.5 h-3.5" />
-              <span>{config.badgeLabel || 'Notice'}</span>
             </div>
-            <div className="relative flex-1 overflow-hidden">
-              <div
-                className="admin-notice-track py-1.5"
-                style={{ animationDuration: `${config.speedSeconds}s` }}
-              >
-                {[0, 1].map((copy) => (
-                  <div key={copy} className="flex items-center" aria-hidden={copy === 1}>
-                    {previewItems.map((item, idx) => (
-                      <span
-                        key={`${copy}-${item.id}-${idx}`}
-                        className="inline-flex items-center gap-3 px-5 text-[12px] font-bold text-slate-900 whitespace-nowrap"
-                      >
-                        <span>{item.text}</span>
-                        {item.linkUrl && (
-                          <span className="text-[10px] font-extrabold text-indigo-700 underline">
-                            ({item.linkUrl})
-                          </span>
-                        )}
-                        <span className="text-red-600 text-[10px]">★</span>
-                      </span>
-                    ))}
-                  </div>
-                ))}
+            <div className="flex-1 h-9 flex items-center bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 border-y border-r border-amber-500/70 rounded-r-xl overflow-hidden">
+              <div className="relative flex-1 h-full flex items-center overflow-hidden">
+                <div
+                  className="admin-notice-track flex items-center"
+                  style={{ animationDuration: `${config.speedSeconds}s` }}
+                >
+                  {[0, 1].map((copy) => (
+                    <div key={copy} className="flex items-center" aria-hidden={copy === 1}>
+                      {previewItems.map((item, idx) => (
+                        <span
+                          key={`${copy}-${item.id}-${idx}`}
+                          className="inline-flex items-center gap-3 px-5 text-[12px] font-bold text-slate-900 whitespace-nowrap"
+                        >
+                          <span>{item.text}</span>
+                          {item.linkUrl && (
+                            <span className="text-[10px] font-extrabold text-indigo-700 underline">
+                              ({item.linkUrl})
+                            </span>
+                          )}
+                          <span className="text-red-600 text-[10px]">★</span>
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="flex-shrink-0 h-full z-10 flex items-center justify-center bg-transparent px-2.5">
+                <span className="w-6 h-6 rounded-full bg-rose-100 text-red-600 flex items-center justify-center">
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
               </div>
             </div>
           </div>
@@ -526,9 +536,9 @@ export default function NoticeBarView() {
               </label>
               <div className="flex items-center gap-1">
                 {[
-                  { label: 'Fast', val: 14 },
-                  { label: 'Normal', val: 24 },
-                  { label: 'Slow', val: 38 },
+                  { label: 'Fast', val: 55 },
+                  { label: 'Normal', val: 90 },
+                  { label: 'Slow', val: 130 },
                 ].map((preset) => (
                   <button
                     key={preset.label}
@@ -554,8 +564,8 @@ export default function NoticeBarView() {
             <input
               id="notice-speed"
               type="range"
-              min={10}
-              max={60}
+              min={30}
+              max={180}
               value={config.speedSeconds}
               onChange={(e) => setConfig((prev) => ({ ...prev, speedSeconds: Number(e.target.value) }))}
               className="w-full accent-indigo-600 cursor-pointer mt-2"
@@ -814,7 +824,7 @@ export default function NoticeBarView() {
         .admin-notice-track {
           display: inline-flex;
           width: max-content;
-          animation: admin-notice-scroll 24s linear infinite;
+          animation: admin-notice-scroll 90s linear infinite;
           will-change: transform;
         }
         .admin-notice-wrap:hover .admin-notice-track {
