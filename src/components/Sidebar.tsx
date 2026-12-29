@@ -23,7 +23,8 @@ import {
   RotateCcw,
   QrCode,
   Theater,
-  CalendarCheck
+  CalendarCheck,
+  Megaphone
 } from 'lucide-react';
 import { NavigationTab } from '@/types';
 
@@ -65,6 +66,7 @@ export const NAV_LABELS: Record<string, string> = {
   'online-history': 'Online Bookings',
   payments: 'Payments & Collections',
   customers: 'Customers',
+  'notice-bar': 'Notice Bar',
   settings: 'Settings',
   logs: 'System Logs',
 };
@@ -144,6 +146,7 @@ export default function Sidebar({
     {
       title: 'Preferences',
       items: [
+        { id: 'notice-bar', label: NAV_LABELS['notice-bar'], Icon: Megaphone },
         { id: 'settings', label: NAV_LABELS.settings, Icon: Settings },
         { id: 'logs', label: NAV_LABELS.logs, Icon: FileText },
       ],

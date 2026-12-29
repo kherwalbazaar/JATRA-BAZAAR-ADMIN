@@ -76,6 +76,13 @@ export const ADMIN_MODULES: AdminModule[] = [
   { key: 'customers', label: 'Customers', tabs: ['customers'], actions: ['view', 'edit'] },
   { key: 'reports', label: 'Reports', tabs: ['logs'], actions: ['view'] },
   {
+    key: 'notice-bar',
+    label: 'Notice Bar',
+    tabs: ['notice-bar'],
+    actions: ['view', 'edit'],
+    superAdminOnly: true,
+  },
+  {
     key: 'settings',
     label: 'Admin Settings',
     tabs: ['settings'],

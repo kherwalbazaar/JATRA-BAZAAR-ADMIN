@@ -19,6 +19,7 @@ export type NavigationTab =
   | 'customers'
   | 'party-booking'
   | 'committee-applications'
+  | 'notice-bar'
   | 'settings'
   | 'logs';
 

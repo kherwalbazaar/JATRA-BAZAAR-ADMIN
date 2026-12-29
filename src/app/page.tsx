@@ -15,6 +15,7 @@ import AdminBookings from '@/components/AdminBookings';
 import CounterBookingView from '@/components/CounterBookingView';
 import DiagramSettingsView from '@/components/DiagramSettingsView';
 import ReportsView from '@/components/ReportsView';
+import NoticeBarView from '@/components/NoticeBarView';
 import SettingsView from '@/components/SettingsView';
 import ScannerMembersView from '@/components/ScannerMembersView';
 import ScanHistoryView from '@/components/ScanHistoryView';
@@ -108,7 +109,7 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem('jatra_active_tab');
-      const validTabs: NavigationTab[] = ['dashboard', 'events', 'parties', 'tickets-types', 'create-seat', 'diagram', 'counter-booking', 'party-booking', 'bookings', 'active-tickets', 'cancelled-tickets', 'cancellation-history', 'refunds', 'tickets', 'scanner-members', 'scan-history', 'online-history', 'payments', 'customers', 'settings', 'logs'];
+      const validTabs: NavigationTab[] = ['dashboard', 'events', 'parties', 'tickets-types', 'create-seat', 'diagram', 'counter-booking', 'party-booking', 'bookings', 'active-tickets', 'cancelled-tickets', 'cancellation-history', 'refunds', 'tickets', 'scanner-members', 'scan-history', 'online-history', 'payments', 'customers', 'notice-bar', 'settings', 'logs'];
       if (saved && validTabs.includes(saved as NavigationTab)) setCurrentTabState(saved as NavigationTab);
     } catch {
       /* ignore */
@@ -758,6 +759,10 @@ function AdminDashboard({ allowedTabs }: { allowedTabs: Set<NavigationTab> }) {
 
           {currentTab === 'customers' && (
             <CustomersView />
+          )}
+
+          {currentTab === 'notice-bar' && (
+            <NoticeBarView />
           )}
 
           {(currentTab === 'settings' || currentTab === 'logs') && (
