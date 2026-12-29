@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const suppliedMobile = normaliseMobile(String(body.mobile || ''));
+  const loginType = String(body.loginType || '').trim().toLowerCase();
 
   if (!email || !password) return fail('Enter your email and password.', 400);
 
@@ -32,6 +33,16 @@ export async function POST(request: NextRequest) {
 
   const session = await getSessionForUser(data.user.id, String(data.user.email || email));
   if (!session) return fail('Session could not be created. Try again.', 500);
+
+  if (loginType === 'committee' && session.isSuperAdmin) {
+    await supabase.auth.signOut();
+    return fail('This is a Super Admin account. Please sign in using the Admin Login box below.', 403);
+  }
+
+  if (loginType === 'admin' && !session.isSuperAdmin) {
+    await supabase.auth.signOut();
+    return fail('This is a Committee account. Please sign in using the Committee Login box above.', 403);
+  }
 
   // A Super Admin carries a second factor: the mobile recorded on the account.
   // app_metadata is written only by the service role, so the client cannot widen it.
