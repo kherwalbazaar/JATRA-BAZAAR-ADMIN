@@ -19,7 +19,7 @@ import {
   Armchair
 } from 'lucide-react';
 import { TicketType, BookingItem, EventItem, Seat } from '@/types';
-import StageDiagram, { buildSeatStats } from '@/components/StageDiagram';
+import StageDiagram, { buildSeatStats, buildBlockPrices } from '@/components/StageDiagram';
 import { generateBookingId, formatINR } from '@/lib/utils';
 import { useBlockCategories } from '@/hooks/useBlockCategories';
 import confetti from 'canvas-confetti';
@@ -75,8 +75,9 @@ export default function NewBookingModal({
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'UPI' | 'Card'>('Cash');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const { labels: blockLabels, channelLabels, disabledBlocks } = useBlockCategories();
+  const { blocks: blockCategories, labels: blockLabels, channelLabels, disabledBlocks } = useBlockCategories(currentEvent?.id);
   const seatStats = React.useMemo(() => buildSeatStats(seats), [seats]);
+  const blockPrices = React.useMemo(() => buildBlockPrices(seats), [seats]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -558,11 +559,13 @@ export default function NewBookingModal({
                   </span>
                 </div>
                 <StageDiagram
+                  blocks={blockCategories}
                   highlightBlocks={tierBlocks}
                   gradientIdPrefix="nbStage"
                   labels={blockLabels}
                   channelLabels={channelLabels}
                   seatStats={seatStats}
+                  blockPrices={blockPrices}
                   disabledBlocks={disabledBlocks}
                 />
               </div>

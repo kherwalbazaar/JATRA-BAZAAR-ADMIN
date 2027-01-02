@@ -17,7 +17,7 @@ import {
   Clock
 } from 'lucide-react';
 import { BookingItem, EventItem, TicketType, Seat } from '@/types';
-import StageDiagram, { buildSeatStats } from '@/components/StageDiagram';
+import StageDiagram, { buildSeatStats, buildBlockPrices } from '@/components/StageDiagram';
 import { useBlockCategories } from '@/hooks/useBlockCategories';
 import { getEventExpiryInfo } from '@/lib/utils';
 
@@ -50,6 +50,7 @@ export default function CounterBookingView({
   const [showStage, setShowStage] = useState(true);
   const { blocks: blockCategories, labels: blockLabels, channelLabels, disabledBlocks } = useBlockCategories(currentEvent?.id);
   const seatStats = useMemo(() => buildSeatStats(seats), [seats]);
+  const blockPrices = useMemo(() => buildBlockPrices(seats), [seats]);
 
   // Filter bookings for counter sales
   const counterBookings = bookings.filter(booking => booking.source === 'Counter');
@@ -391,11 +392,13 @@ export default function CounterBookingView({
             gradientIdPrefix="counterStage"
             flush
             className="w-full max-w-[460px]"
+            blocks={blockCategories}
             activeBlock={currentActiveBlock}
             onBlockClick={handleDiagramBlockSelect}
             labels={blockLabels}
             channelLabels={channelLabels}
             seatStats={seatStats}
+            blockPrices={blockPrices}
             disabledBlocks={disabledBlocks}
           />
         </div>

@@ -884,6 +884,10 @@ export async function sbFetchBlockCategories(): Promise<any[]> {
     counter: r.counter === true || r.online === false,
     builtin: r.builtin !== false,
     order: (r.display_order ?? 1) - 1,
+    ...(r.zone === 'left' || r.zone === 'front' || r.zone === 'right' ? { zone: r.zone } : {}),
+    ...(r.code ? { code: r.code } : {}),
+    ...(r.status ? { status: r.status } : {}),
+    ...(Array.isArray(r.prices) ? { prices: r.prices } : {}),
   }));
 }
 

@@ -14,7 +14,7 @@ import {
   RefreshCw,
   CheckCircle2,
 } from 'lucide-react';
-import StageDiagram, { buildSeatStats } from '@/components/StageDiagram';
+import StageDiagram, { buildSeatStats, buildBlockPrices } from '@/components/StageDiagram';
 import { BlockCategory, defaultBlockCategories } from '@/lib/blockCategories';
 import { useBlockCategories } from '@/hooks/useBlockCategories';
 import { Seat } from '@/types';
@@ -46,10 +46,13 @@ export default function DiagramSettingsView({
     reload,
   } = useBlockCategories(eventId);
   const seatStats = useMemo(() => buildSeatStats(seats), [seats]);
+  const blockPrices = useMemo(() => buildBlockPrices(seats), [seats]);
   const [query, setQuery] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [newId, setNewId] = useState('');
   const [newName, setNewName] = useState('');
+  const [newZone, setNewZone] = useState<'auto' | 'left' | 'front' | 'right'>('auto');
+  const [newOrder, setNewOrder] = useState<'1' | '2' | '3'>('1');
   const [formError, setFormError] = useState('');
   const [activeBlock, setActiveBlock] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -104,7 +107,7 @@ export default function DiagramSettingsView({
   const removeBlock = (id: string) => {
     const target = blocks.find((b) => b.id === id);
     if (!target) return;
-    if (target.builtin) {
+    if (target.builtin && !eventId) {
       setFormError(`"${target.id}" is a built-in block — disable it instead of deleting.`);
       setTimeout(() => setFormError(''), 3000);
       return;
@@ -118,12 +121,32 @@ export default function DiagramSettingsView({
     if (!id) return setFormError('Block category ID is required.');
     if (!/^[A-Z0-9 _-]+$/.test(id)) return setFormError('ID may only contain letters, numbers, spaces, - and _.');
     if (blocks.some((b) => b.id === id)) return setFormError(`Block "${id}" already exists.`);
+    const inferredZone =
+      newZone !== 'auto'
+        ? newZone
+        : id.startsWith('C')
+          ? 'left'
+          : id.startsWith('A')
+            ? 'right'
+            : 'front';
     setBlocks([
       ...blocks,
-      { id, name, enabled: false, online: false, counter: true, builtin: false }
+      {
+        id,
+        name,
+        code: id,
+        zone: inferredZone,
+        order: Number(newOrder) || 1,
+        enabled: false,
+        online: false,
+        counter: true,
+        builtin: false,
+      }
     ]);
     setNewId('');
     setNewName('');
+    setNewZone('auto');
+    setNewOrder('1');
     setFormError('');
     setAddOpen(false);
   };
@@ -230,14 +253,14 @@ export default function DiagramSettingsView({
       {addOpen && (
         <div className="border border-indigo-200 bg-indigo-50/60 rounded-2xl p-4 space-y-3">
           <p className="text-xs font-black text-indigo-900 uppercase tracking-wide">New Block Category</p>
-          <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr_auto] gap-3 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr_140px_100px_auto] gap-3 items-end">
             <label className="block">
               <span className="text-[10px] font-black uppercase text-slate-500 block mb-1">Block ID</span>
               <input
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addBlock()}
-                placeholder="e.g. E1"
+                placeholder="e.g. C1"
                 className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
               />
             </label>
@@ -247,9 +270,34 @@ export default function DiagramSettingsView({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addBlock()}
-                placeholder="e.g. East Gallery"
+                placeholder="e.g. Left Flank"
                 className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
               />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-black uppercase text-slate-500 block mb-1">Zone</span>
+              <select
+                value={newZone}
+                onChange={(e) => setNewZone(e.target.value as 'auto' | 'left' | 'front' | 'right')}
+                className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+              >
+                <option value="auto">Auto (by ID)</option>
+                <option value="left">Left (Group C)</option>
+                <option value="front">Front (Group B)</option>
+                <option value="right">Right (Group A)</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-black uppercase text-slate-500 block mb-1">Order</span>
+              <select
+                value={newOrder}
+                onChange={(e) => setNewOrder(e.target.value as '1' | '2' | '3')}
+                className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+              >
+                <option value="1">1 (Inner)</option>
+                <option value="2">2 (Middle)</option>
+                <option value="3">3 (Outer)</option>
+              </select>
             </label>
             <div className="flex gap-2">
               <button
@@ -430,10 +478,10 @@ export default function DiagramSettingsView({
                       <div className="flex justify-center">
                         <button
                           onClick={() => removeBlock(b.id)}
-                          disabled={b.builtin}
-                          title={b.builtin ? 'Built-in block cannot be deleted' : 'Delete block'}
+                          disabled={b.builtin && !eventId}
+                          title={b.builtin && !eventId ? 'Built-in block cannot be deleted globally' : 'Remove block'}
                           className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors ${
-                            b.builtin
+                            b.builtin && !eventId
                               ? 'text-slate-300 cursor-not-allowed'
                               : 'text-slate-400 hover:text-white hover:bg-rose-500'
                           }`}
@@ -467,9 +515,11 @@ export default function DiagramSettingsView({
           <div className="bg-[#0f172a] rounded-2xl border border-slate-800 shadow-md p-3.5 flex-1 flex flex-col justify-between overflow-hidden">
             <div className="w-full flex-1 flex items-center justify-center min-h-0 py-2">
               <StageDiagram
+                blocks={blocks}
                 labels={labels}
                 channelLabels={channelLabels}
                 seatStats={seatStats}
+                blockPrices={blockPrices}
                 disabledBlocks={disabledBlocks}
                 activeBlock={activeBlock}
                 gradientIdPrefix="diagramSettings"

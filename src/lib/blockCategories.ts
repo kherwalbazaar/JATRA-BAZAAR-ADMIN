@@ -8,6 +8,12 @@ export interface BlockCategory {
   counter: boolean;
   /** Built-in categories can't be deleted (only renamed / disabled). */
   builtin: boolean;
+  /** Optional dynamic layout metadata (left = Group C, front = Group B, right = Group A). */
+  zone?: 'left' | 'front' | 'right';
+  code?: string;
+  order?: number;
+  status?: 'available' | 'sold_out' | 'blocked';
+  prices?: number[];
 }
 
 /** The venue has exactly 9 block categories. */
@@ -44,6 +50,11 @@ export function defaultBlockCategories(): BlockCategory[] {
 export function normalizeBlockCategory(b: Partial<BlockCategory> & { id: string; name?: string }): BlockCategory {
   const online = b.online === true || (b.enabled === true && b.counter !== true);
   const counter = !online;
+  const zone = b.zone === 'left' || b.zone === 'front' || b.zone === 'right' ? b.zone : undefined;
+  const status =
+    b.status === 'available' || b.status === 'sold_out' || b.status === 'blocked'
+      ? b.status
+      : undefined;
   return {
     id: b.id,
     name: b.name || b.id,
@@ -51,6 +62,11 @@ export function normalizeBlockCategory(b: Partial<BlockCategory> & { id: string;
     online,
     counter,
     builtin: b.builtin !== false,
+    ...(zone ? { zone } : {}),
+    ...(b.code ? { code: b.code } : {}),
+    ...(typeof b.order === 'number' ? { order: b.order } : {}),
+    ...(status ? { status } : {}),
+    ...(Array.isArray(b.prices) ? { prices: b.prices } : {}),
   };
 }
 
